@@ -21,7 +21,7 @@ To evaluate the extent of the performance, acoustic fidelity of Ukrainian, and n
 | :--- | :--- | :--- |
 | **Phonetic Distance** | **Feature Edit Distance (FED)** | PanPhon 24-dimensional articulatory distinctive features (Mortensen et al., 2016) comparing Ukrainian IPA (with post-1989 tie-bar affricate normalization and stressed vowel length) to Japanese IPA. |
 | **Phonotactic Naturalness** | **Perplexity (PPL)** | Mora-level Interpolated Modified Kneser-Ney 3-gram language model (count-specific discounts $D_1, D_2, D_{3+}$ and 0th-order uniform prior over the 841-mora inventory; Chen & Goodman, 1999) trained on 50,000 Katakana lexical items extracted from UniDic-lite (Den et al., 2008). |
-| **Acoustic Fidelity** | **Normalized Acoustic Distance** | Layer 7 representations (1,280-dim, with utterance-level CMVN and endpoint silence trimming) from Meta MMS (`facebook/mms-1b`; Pratap et al., 2024) aligned via Dynamic Time Warping (FastDTW, cosine distance), comparing Ukrainian VITS TTS (`Voices.Dmytro`) against IPA-conditioned Japanese Kokoro-82M Neural ONNX TTS (`jm_kumo`). |
+| **Acoustic Fidelity** | **Normalized Acoustic Distance** | Layer 35 representations (1,280-dim, 72.9% depth, with utterance-level CMVN and endpoint silence trimming) from Meta MMS (`facebook/mms-1b`; Pratap et al., 2024) aligned via exact Dynamic Time Warping (Sakoe & Chiba, 1978, cosine distance), comparing Ukrainian VITS TTS (`Voices.Dmytro`) against IPA-conditioned Japanese Kokoro-82M Neural ONNX TTS (`jm_kumo`). |
 
 As for Sociolinguistic Factor, we compare the popularity of established toponyms with rule-based transliterations using Knee Point Detection (Satopaa et al., 2011) over 2-year average Wikipedia pageviews to conclude if the toponym is conventional or rule-based.
 
@@ -82,8 +82,8 @@ flowchart TD
         subgraph E3 ["3. Acoustic Distance"]
             direction TB
             E3_S1["TTS Audio Waves:<br/>A_T vs. A_GT"]
-            E3_S2["Meta MMS (facebook/mms-1b)<br/>(Layer 7 + CMVN)"]
-            E3_S3["<b>Frame Alignment:<br/>FastDTW(A_T, A_GT)</b>"]
+            E3_S2["Meta MMS (facebook/mms-1b)<br/>(Layer 35 + CMVN)"]
+            E3_S3["<b>Frame Alignment:<br/>Exact DTW(A_T, A_GT)</b>"]
             E3_S1 --> E3_S2 --> E3_S3
         end
 
@@ -113,7 +113,7 @@ ukrainian-toponym-transliteration/
 │   ├── japanese_g2p.py                       # Deterministic mora-level Katakana-to-IPA G2P
 │   ├── fed_evaluator.py                      # Feature Edit Distance (PanPhon 24 features)
 │   ├── perplexity_evaluator.py               # Phonotactic complexity (Interpolated Modified Kneser-Ney 3-gram PPL)
-│   ├── acoustic_distance_evaluator.py        # Meta MMS (facebook/mms-1b) Layer 7 (CMVN) + FastDTW acoustic distance
+│   ├── acoustic_distance_evaluator.py        # Meta MMS (facebook/mms-1b) Layer 35 (CMVN) + Exact DTW acoustic distance
 │   ├── audio_generator.py                    # Ukrainian (ESPnet VITS) & Japanese (Kokoro-82M Neural ONNX) TTS
 │   ├── rulebased_transliteration.py          # Hybrid rule-based + Wikipedia pageview threshold selector
 │   ├── llm_batch_utils.py                    # Shared 1-based batch JSON recovery, pacing & quota error handling
@@ -215,4 +215,5 @@ python src/toponym_evaluate_pipeline.py --num-llm-runs 5
 * **Den, Y., et al. (2008).** *The design and implementation of UniDic: A lexicon for morphological analysis.*
 * **Chen, S. F., & Goodman, J. (1999).** *An empirical study of smoothing techniques for language modeling.* Computer Speech & Language, 13(4), 359–394.
 * **Pratap, V., et al. (2024).** *Scaling Speech Technology to 1,000+ Languages.* Journal of Machine Learning Research (JMLR), 25(97), 1–52. (Meta MMS: `facebook/mms-1b`)
+* **Sakoe, H., & Chiba, S. (1978).** *Dynamic Programming Algorithm Optimization for Spoken Word Recognition.* IEEE Transactions on Acoustics, Speech, and Signal Processing, 26(1), 43–49.
 * **Satopaa, V., et al. (2011).** *Finding a "Kneedle" in a Haystack: Detecting Knee Points in System Behavior.* IEEE.

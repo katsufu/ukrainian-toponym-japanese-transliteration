@@ -13,7 +13,7 @@ src/
 ├── japanese_g2p.py                       # Deterministic mora-level Katakana-to-IPA converter
 ├── fed_evaluator.py                      # Articulatory Feature Edit Distance evaluator (PanPhon)
 ├── perplexity_evaluator.py               # Phonotactic complexity evaluator (UniDic Mora 3-gram LM)
-├── acoustic_distance_evaluator.py        # Meta MMS (facebook/mms-1b) Layer 7 (CMVN) + FastDTW evaluator
+├── acoustic_distance_evaluator.py        # Meta MMS (facebook/mms-1b) Layer 35 (CMVN) + Exact DTW evaluator
 ├── audio_generator.py                    # Dual-language TTS audio synthesizer
 ├── rulebased_transliteration.py          # Hybrid rule-based + Wikipedia pageview threshold selector
 ├── llm_batch_utils.py                    # Shared 1-based batch JSON recovery, pacing & quota error handling
@@ -32,7 +32,7 @@ src/
   1. Applies the Wikipedia pageview knee-point threshold ($\ge 533.8$ views/month) across all $5,554$ records via `RuleBasedTransliteration`.
   2. Deduplicates into $1,853$ unique (`toponym_with_accent`, `transliteration_a_kana`) evaluation pairs (`eval_1` to `eval_1853`), spanning $1,821$ unique Ukrainian accented toponym strings.
   3. Generates LLM transliterations (Method B: GPT-4o-mini, Method C: Gemini 3.5 Flash-Lite) across $K=5$ independent runs in 1-based indexed JSON batches (`batch_size=60`), persisting each completed batch atomically to `results/llm_run_cache.json` (with `--clear-llm-cache`, `--clear-gemini-cache`, and `--clear-gpt-cache` flags for selective re-runs).
-  4. Runs G2P, TTS audio synthesis, Feature Edit Distance (FED), Mora Perplexity (PPL), and batched Meta MMS (`facebook/mms-1b`) Layer 7 + FastDTW acoustic evaluation with identical-transliteration caching, computing the 5-run mean, standard deviation (`_std`), majority-vote transliteration, and self-consistency (`_agreement_rate`, `_exact_match`).
+  4. Runs G2P, TTS audio synthesis, Feature Edit Distance (FED), Mora Perplexity (PPL), and batched Meta MMS (`facebook/mms-1b`) Layer 35 + Exact DTW acoustic evaluation with identical-transliteration caching, computing the 5-run mean, standard deviation (`_std`), majority-vote transliteration, and self-consistency (`_agreement_rate`, `_exact_match`).
   5. Merges evaluated metrics back into the full $5,554$-row dataset and exports `results/ukrainian_toponyms_evaluation_results.csv`.
 
 ### 2. `ukrainian_g2p.py` (`UkrainianG2P`)
@@ -66,9 +66,9 @@ src/
 * **Underlying Model**: Meta MMS (`facebook/mms-1b`, `Wav2Vec2Model`; Pratap et al., 2024).
 * **Signal & Feature Processing**:
   1. **Endpoint Silence Trimming (`_preprocess_waveform`)**: Resamples to $16\text{ kHz}$ mono, normalizes peak amplitude to $1.0$, and trims leading/trailing silence ($< 1\%$ peak amplitude with a $20\text{ ms}$ / $320$-sample margin, preserving at least $50\text{ ms}$ for the CNN feature extractor).
-  2. **Attention-Masked Layer 7 Extraction**: Passes explicit `attention_mask` during batched GPU inference (`batch_size=16`) and slices exact unpadded frame lengths (`_get_feat_extract_output_lengths`) from **Layer 7** ($T \times 1280$).
+  2. **Attention-Masked Layer 35 Extraction**: Passes explicit `attention_mask` during batched GPU inference (`batch_size=16`) and slices exact unpadded frame lengths (`_get_feat_extract_output_lengths`) from **Layer 35** (72.9% depth, $T \times 1280$).
   3. **Utterance-Level CMVN (`_cmvn`)**: Applies Cepstral / Feature Mean and Variance Normalization across the temporal dimension of each utterance to eliminate cross-synthesizer speaker timbre offsets between Ukrainian VITS (`Voices.Dmytro`) and Japanese Kokoro-82M (`jm_kumo`).
-* **Alignment**: Computes length-normalized **FastDTW** cosine distance between the normalized Layer 7 frame trajectories:
+* **Alignment**: Computes path-length-normalized **exact Dynamic Time Warping (Sakoe & Chiba, 1978)** cosine distance between the normalized Layer 35 frame trajectories:
   $$\text{Dist}(A_{ukr}, A_{ja}) = \frac{1}{|P|} \sum_{(i, j) \in P} \left(1 - \frac{\vec{u}_i \cdot \vec{v}_j}{\|\vec{u}_i\|_2 \|\vec{v}_j\|_2}\right)$$
 
 ### 7. `audio_generator.py` (`AudioGenerator`)

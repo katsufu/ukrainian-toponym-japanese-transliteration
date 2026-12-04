@@ -39,10 +39,11 @@ class ToponymEvaluatePipeline:
         num_llm_runs: int = 5,
         base_audio_dir: str = 'audio',
         llm_cache_path: str = None,
+        cache_only: bool = False,
     ):
         print(
             f'Initializing pipeline components (use_batch={use_batch}, '
-            f'batch_size={batch_size}, num_llm_runs={num_llm_runs})...',
+            f'batch_size={batch_size}, num_llm_runs={num_llm_runs}, cache_only={cache_only})...',
             flush=True,
         )
 
@@ -50,6 +51,7 @@ class ToponymEvaluatePipeline:
         self.batch_size = batch_size
         self.num_llm_runs = max(int(num_llm_runs), 1)
         self.llm_cache_path = llm_cache_path
+        self.cache_only = cache_only
 
         # Instantiating G2P tools
         self.ukrainian_g2p = UkrainianG2P()
@@ -57,8 +59,12 @@ class ToponymEvaluatePipeline:
 
         # Instantiating transliterators
         self.rule_base_transliterator = RuleBasedTransliteration(pv_threshold=pageviews_threshold)
-        self.gpt_transliterator = GPTTransliteration()
-        self.gemini_transliterator = GeminiTransliteration()
+        if self.cache_only:
+            self.gpt_transliterator = None
+            self.gemini_transliterator = None
+        else:
+            self.gpt_transliterator = GPTTransliteration()
+            self.gemini_transliterator = GeminiTransliteration()
 
         # Instantiating TTS (Ukrainian VITS + Japanese Kokoro-82M Neural ONNX jm_kumo)
         self.audio_generator = AudioGenerator(base_audio_dir=base_audio_dir, japanese_voice='jm_kumo')
@@ -183,6 +189,14 @@ class ToponymEvaluatePipeline:
                 print(
                     f'Step 3 [{provider_label}] (Run {run_idx}/{self.num_llm_runs}): '
                     f'Loaded 100% from checkpoint cache ({total_targets}/{total_targets}).',
+                    flush=True,
+                )
+            elif self.cache_only or transliterator is None:
+                cached_cnt = total_targets - len(missing_targets)
+                print(
+                    f'Step 3 [{provider_label}] (Run {run_idx}/{self.num_llm_runs}): '
+                    f'Loaded from frozen cache ({cached_cnt}/{total_targets}; '
+                    f'{len(missing_targets)} uncached left empty, cache_only=True).',
                     flush=True,
                 )
             elif self.use_batch:
@@ -368,7 +382,7 @@ class ToponymEvaluatePipeline:
                 'c_audios': c_audios,
             })
 
-        # Batched Meta MMS (facebook/mms-1b) Layer 7 CMVN Feature Extraction over unique audio files
+        # Batched Meta MMS (facebook/mms-1b) Layer 35 CMVN Feature Extraction over unique audio files
         unique_audio_paths = sorted(all_audio_paths_set)
         print(
             f'Calculating Acoustic Distances across {len(unique_audio_paths)} unique audio files '
@@ -492,6 +506,8 @@ if __name__ == '__main__':
     parser.add_argument('--num-llm-runs', type=int, default=5, help='Number of LLM runs to average (default: 5)')
     parser.add_argument('--batch-size', type=int, default=None, help='Batch size for LLM API calls (default: 60 production, 5 mock)')
     parser.add_argument('--llm-cache-path', type=str, default=None, help='Path to persistent JSON checkpoint cache for LLM runs')
+    parser.add_argument('--cache-only', action='store_true', help='Use only cached LLM outputs without API keys or network calls (for offline verification)')
+    parser.add_argument('--output-csv', type=str, default=None, help='Optional custom output CSV path (prevents overwriting the production CSV)')
     parser.add_argument('--clear-llm-cache', action='store_true', help='Remove existing LLM checkpoint cache before running')
     parser.add_argument('--clear-gemini-cache', action='store_true', help='Clear only cached Gemini runs while keeping cached GPT runs')
     parser.add_argument('--clear-gpt-cache', action='store_true', help='Clear only cached GPT runs while keeping cached Gemini runs')
@@ -562,17 +578,18 @@ if __name__ == '__main__':
         num_llm_runs=num_runs,
         base_audio_dir=audio_dir,
         llm_cache_path=llm_cache_path,
+        cache_only=args.cache_only,
     )
 
     # 3. If conditions depending on MOCK_MODE / --mock boolean value
     if is_mock:
         print(f"\n[MOCK MODE] Testing pipeline with the first 5 records only (num_llm_runs={num_runs})...", flush=True)
         eval_subset = df.head(5).copy()
-        output_csv = os.path.join(results_dir, 'mock_evaluation_results.csv')
+        output_csv = args.output_csv or os.path.join(results_dir, 'mock_evaluation_results.csv')
     else:
         print(f"\n[PRODUCTION MODE] Running full pipeline for all {len(df)} records (num_llm_runs={num_runs}, batch_size={batch_sz})...", flush=True)
         eval_subset = df.copy()
-        output_csv = os.path.join(results_dir, 'ukrainian_toponyms_evaluation_results.csv')
+        output_csv = args.output_csv or os.path.join(results_dir, 'ukrainian_toponyms_evaluation_results.csv')
 
     # 4. Executing pipeline
     try:

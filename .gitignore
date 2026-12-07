@@ -1,5 +1,9 @@
-# Local / Cluster-specific execution scripts
+# Local / cluster execution scripts & private paper-only scripts (NOT published to GitHub)
 scripts/
+analysis/
+src/toponym_visualizer.py
+src/layer_sensitivity_probe.py
+src/recompute_acoustic_distance.py
 
 # Byte-compiled / optimized / DLL files
 __pycache__/
@@ -19,12 +23,10 @@ audio/
 logs/
 *.err
 *.out
-results/*.err
-results/*.out
-results/*.html
-results/llm_run_cache.json*
-results/mock_visualizations/
-src/toponym_visualizer.py
+
+# Exclude everything in results/ except the main evaluation CSV
+results/*
+!results/ukrainian_toponyms_evaluation_results.csv
 
 # Secrets & Environment Variables (NEVER commit actual API keys!)
 .env
@@ -34,4 +36,3 @@ src/toponym_visualizer.py
 # OS generated files
 .DS_Store
 Thumbs.db
-
